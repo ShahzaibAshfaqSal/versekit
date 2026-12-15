@@ -1,31 +1,29 @@
 import { AudioLines, Coins } from "lucide-react";
 import { startingCredits } from "@/lib/studio";
 import Studio from "@/components/studio";
+import ThemeToggle from "@/components/theme-toggle";
 
 export default function Home() {
   return (
     <>
-      <header className="border-b border-line bg-white">
-        <div className="wrapper flex h-18 items-center justify-between">
-          <div className="flex items-center gap-2.5 text-[23px] font-extrabold tracking-tight">
-            <span className="grid size-9 place-items-center rounded-xl bg-accent text-white">
-              <AudioLines size={23} strokeWidth={2.6} />
+      <header className="border-b border-line bg-surface">
+        <div className="wrapper flex h-16 items-center justify-between sm:h-18">
+          <div className="flex items-center gap-2 text-[21px] font-extrabold tracking-[-0.045em] sm:gap-2.5 sm:text-2xl">
+            <span className="brand-icon">
+              <AudioLines size={22} strokeWidth={2.5} />
             </span>
             Versekit
           </div>
-          <div className="flex items-center gap-3 text-sm font-bold">
-            <span className="text-muted">Preview</span>
-            <span className="flex items-center gap-2 rounded-full bg-lilac px-3.5 py-2 text-accent">
-              <Coins size={17} /> {startingCredits} credits
+          <div className="flex items-center gap-2 sm:gap-4">
+            <span className="flex items-center gap-1.5 rounded-full bg-tint px-3 py-2 text-[13px] font-bold text-accent sm:text-sm">
+              <Coins size={17} aria-hidden />
+              <span><span className="sr-only">Preview balance </span>{startingCredits} credits</span>
             </span>
+            <ThemeToggle />
           </div>
         </div>
       </header>
-      <main className="wrapper py-8 sm:py-12">
-        <h1 className="text-3xl font-extrabold tracking-[-0.045em] sm:text-4xl">
-          Songwriting studio
-        </h1>
-        <p className="mt-2 mb-7 text-muted">Create a brief for your lyrics or music prompt.</p>
+      <main className="wrapper">
         <Studio />
       </main>
     </>

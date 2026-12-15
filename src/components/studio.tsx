@@ -1,7 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, ChevronDown, Copy, Dices, Music2, PenLine, RotateCcw } from "lucide-react";
+import {
+  Check, ChevronDown, Coins, Copy, Dices, Disc3, LockKeyhole, Music2, PenLine,
+  RotateCcw, WandSparkles,
+} from "lucide-react";
 import { costs, genres, ideas, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
 import RecordSleeve from "./record-sleeve";
 
@@ -30,13 +33,25 @@ export default function Studio() {
 
   const lyrics = mode === "lyrics";
   const title = draft.idea.trim();
-  const details = lyrics
-    ? [draft.genre, draft.mood, draft.language]
-    : [draft.genre, draft.mood, draft.instruments.trim(), draft.vocals, draft.tempo].filter(Boolean);
+  const details = [
+    ["Genre", draft.genre],
+    ["Mood", draft.mood],
+    ...(lyrics
+      ? [["Language", draft.language]]
+      : [["Instruments", draft.instruments.trim()], ["Vocal style", draft.vocals], ["Tempo", draft.tempo]]),
+  ].filter(([, value]) => value);
+
+  const shortDetails = [draft.genre, draft.mood, lyrics ? draft.language : draft.tempo];
 
   function edit(field: Field, value: string) {
     setDraft({ ...draft, [field]: value });
     setCopyStatus("idle");
+  }
+
+  function reset() {
+    setDraft(defaults);
+    setCopyStatus("idle");
+    ideaBox.current?.focus();
   }
 
   function inspire() {
@@ -49,16 +64,8 @@ export default function Studio() {
     const brief = [
       lyrics ? "Lyrics brief" : "Music prompt brief",
       `Idea: ${title}`,
-      `Genre: ${draft.genre}`,
-      `Mood: ${draft.mood}`,
-      ...(lyrics
-        ? [`Language: ${draft.language}`]
-        : [
-            draft.instruments.trim() && `Instruments: ${draft.instruments.trim()}`,
-            `Vocal style: ${draft.vocals}`,
-            `Tempo: ${draft.tempo}`,
-          ]),
-    ].filter(Boolean).join("\n");
+      ...details.map(([label, value]) => `${label}: ${value}`),
+    ].join("\n");
     try {
       await navigator.clipboard.writeText(brief);
       setCopyStatus("copied");
@@ -69,123 +76,134 @@ export default function Studio() {
 
   function select(field: Field, label: string, options: string[]) {
     return (
-      <label>
+      <label className="field">
         {label}
-        <span className="relative mt-2 block">
+        <span className="relative block">
           <select value={draft[field]} onChange={(event) => edit(field, event.target.value)}>
             {options.map((option) => <option key={option}>{option}</option>)}
           </select>
-          <ChevronDown size={16} className="pointer-events-none absolute top-3.5 right-3 text-muted" />
+          <ChevronDown size={16} aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" />
         </span>
       </label>
     );
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <section aria-label="Song details" className="panel space-y-5 bg-white p-5 sm:p-7">
-        <div className="flex rounded-xl bg-[#f4f3f8] p-1" role="group" aria-label="Brief type">
-          {modes.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={mode === id}
-              className="mode"
-              onClick={() => {
-                setMode(id);
-                setCopyStatus("idle");
-              }}
-            >
-              <Icon size={17} /> {label}
-            </button>
-          ))}
-        </div>
-
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <label htmlFor="idea">Song idea</label>
-            <button className="inline-action" onClick={inspire}>
-              <Dices size={16} /> Inspire me
-            </button>
-          </div>
-          <div className="relative">
-            <textarea
-              id="idea"
-              ref={ideaBox}
-              dir="auto"
-              maxLength={500}
-              placeholder="A midnight drive through the city after saying goodbye…"
-              value={draft.idea}
-              onChange={(event) => edit("idea", event.target.value)}
-            />
-            <span className="absolute right-3 bottom-2 text-xs font-medium text-muted">
-              {draft.idea.length}/500
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          {select("genre", "Genre", genres)}
-          {select("mood", "Mood", moods)}
-        </div>
-
-        {lyrics ? select("language", "Language", languages) : (
-          <>
-            <label className="block">
-              Instruments
-              <input
-                className="mt-2"
-                placeholder="e.g. Piano, acoustic guitar, synths"
-                value={draft.instruments}
-                maxLength={100}
-                onChange={(event) => edit("instruments", event.target.value)}
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-4">
-              {select("vocals", "Vocal style", vocals)}
-              {select("tempo", "Tempo", tempos)}
-            </div>
-          </>
-        )}
-
-        <button className="primary" disabled={!title} onClick={copyBrief}>
-          {copyStatus === "copied" ? <Check size={18} /> : <Copy size={17} />}
-          <span aria-live="polite">{copyStatus === "copied" ? "Brief copied" : "Copy brief"}</span>
+    <>
+      <div className="studio-heading">
+        <h1>Songwriting studio</h1>
+        <button className="reset" type="button" onClick={reset}>
+          <RotateCcw size={16} aria-hidden /> Reset
         </button>
-        {copyStatus === "failed" && (
-          <p role="alert" className="text-sm text-red-700">
-            Clipboard unavailable. Select and copy the text in the preview.
-          </p>
-        )}
-      </section>
+      </div>
 
-      <section aria-label="Brief preview" className="panel preview flex flex-col p-5 sm:p-7">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-extrabold">{lyrics ? "Lyrics" : "Music prompt"} brief</h2>
-          <button
-            className="inline-action text-muted"
-            onClick={() => {
-              setDraft(defaults);
-              setCopyStatus("idle");
-              ideaBox.current?.focus();
-            }}
-          >
-            <RotateCcw size={15} /> Reset
-          </button>
-        </div>
-        <div className="my-auto py-9 text-center">
+      <div className="workspace">
+        <section aria-label="Song details" className="editor panel">
+          <div className="mode-switch" role="group" aria-label="Brief type">
+            {modes.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={mode === id}
+                onClick={() => {
+                  setMode(id);
+                  setCopyStatus("idle");
+                }}
+              >
+                <Icon size={17} aria-hidden /> {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="field">
+            <label htmlFor="idea">Song idea</label>
+            <div className="idea-box">
+              <textarea
+                id="idea"
+                ref={ideaBox}
+                dir="auto"
+                maxLength={500}
+                placeholder="A midnight drive through the city after saying goodbye…"
+                value={draft.idea}
+                onChange={(event) => edit("idea", event.target.value)}
+              />
+              <div className="flex items-center justify-between px-3.5">
+                <button type="button" className="inspire" onClick={inspire}>
+                  <Dices size={17} aria-hidden /> Inspire me
+                </button>
+                <span className="text-xs font-medium text-muted tabular-nums">{draft.idea.length}/500</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="pair">
+            {select("genre", "Genre", genres)}
+            {select("mood", "Mood", moods)}
+          </div>
+
+          {lyrics ? select("language", "Language", languages) : (
+            <>
+              <label className="field">
+                Instruments
+                <input
+                  dir="auto"
+                  placeholder="Piano, acoustic guitar, synths…"
+                  value={draft.instruments}
+                  maxLength={100}
+                  onChange={(event) => edit("instruments", event.target.value)}
+                />
+              </label>
+              <div className="pair performance">
+                {select("vocals", "Vocal style", vocals)}
+                {select("tempo", "Tempo", tempos)}
+              </div>
+            </>
+          )}
+
+          <div>
+            <button
+              type="button"
+              disabled
+              className="generate"
+              aria-labelledby="generate-label"
+              aria-describedby="credit-cost preview-note"
+            >
+              <span id="generate-label"><WandSparkles size={18} aria-hidden />{lyrics ? "Generate Lyrics" : "Generate Prompt"}</span>
+              <span className="cost" id="credit-cost"><Coins size={16} aria-hidden />{costs[mode]} credits</span>
+            </button>
+            <p id="preview-note" className="flex items-center justify-center gap-1.5 pt-3 text-center text-xs font-medium text-muted">
+              <LockKeyhole size={13} aria-hidden /> Generation is disabled in preview.
+            </p>
+          </div>
+        </section>
+
+        <section aria-label="Brief preview" className="preview panel">
+          <h2 className="preview-heading"><Disc3 size={19} aria-hidden /> Track preview</h2>
           <RecordSleeve mood={draft.mood} />
-          <p dir="auto" className="mt-9 text-2xl font-extrabold tracking-tight wrap-anywhere">
-            {title || "Untitled track"}
-          </p>
-          <p className="mt-2 text-sm leading-6 font-semibold text-muted wrap-anywhere">
-            {details.join("   ·   ")}
-          </p>
-        </div>
-        <p className="border-t border-[#dfdbee] pt-5 text-center text-[13px] font-medium text-muted">
-          {lyrics ? "Lyrics cost" : "Music prompts cost"} {costs[mode]} credits. Previewing is free.
-        </p>
-      </section>
-    </div>
+          <div className="track">
+            <p dir="auto" className="track-title">{title || "Untitled track"}</p>
+            <p className="track-details">
+              <span className="min-[860px]:hidden">{shortDetails.join(" · ")}</span>
+              <span className="max-[860px]:hidden">{details.map(([, value]) => value).join(" · ")}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label={copyStatus === "copied" ? "Brief copied" : "Copy brief"}
+            className="copy"
+            title="Copy brief"
+            disabled={!title}
+            onClick={copyBrief}
+          >
+            {copyStatus === "copied" ? <Check size={17} aria-hidden /> : <Copy size={16} aria-hidden />}
+            <span>{copyStatus === "copied" ? "Copied" : "Copy brief"}</span>
+          </button>
+          <div role="status" className={copyStatus === "failed" ? "copy-error" : "sr-only"}>
+            {copyStatus === "failed" && "Clipboard unavailable. Select the song idea to copy it manually."}
+            {copyStatus === "copied" && "Brief copied"}
+          </div>
+        </section>
+      </div>
+    </>
   );
 }
