@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@theme {
+  --color-accent: #6441d9;
+  --color-lilac: #f0ecff;
+  --color-line: #e6e4ed;
+  --color-muted: #68647c;
+}
+
+body {
+  background: #f9f9fc;
+  color: #201d32;
+  font-family: "Manrope Variable", system-ui, sans-serif;
+}
+
+.wrapper {
+  width: min(1080px, 92%);
+  margin-inline: auto;
+}
+
+.panel {
+  @apply min-w-0 rounded-3xl border border-line;
+  box-shadow: 0 4px 12px #28214c05, 0 1px 2px #28214c05;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible, :is(input, select, textarea):focus {
+  outline: 3px solid #b39afb85;
+  outline-offset: 2px;
+}
+
+.mode, .primary, .inline-action {
+  @apply flex items-center justify-center gap-2 text-sm font-bold;
+}
+
+.mode {
+  @apply min-h-10 flex-1 rounded-[9px] text-muted hover:text-accent;
+}
+
+.mode[aria-pressed="true"] {
+  @apply bg-white text-accent shadow-sm;
+}
+
+.inline-action {
+  @apply gap-1.5 text-[13px] hover:underline;
+}
+
+.inline-action:not(.text-muted) {
+  color: var(--color-accent);
+}
+
+label {
+  @apply text-sm font-bold;
+}
+
+input, select, textarea {
+  @apply block w-full rounded-xl border border-[#dddbe6] bg-white px-3.5 text-base font-medium sm:text-sm;
+}
+
+select {
+  @apply cursor-pointer appearance-none truncate pr-9;
+}
+
+select, input { height: 44px; }
+
+textarea {
+  @apply h-32 resize-none pt-3 pb-8 leading-6;
+}
+
+::placeholder { color: #817e91; }
+
+.primary {
+  @apply mt-7 h-12 w-full rounded-xl bg-accent text-[15px] text-white hover:bg-[#5133bb] disabled:cursor-not-allowed disabled:bg-[#8170c7];
+}
+
+.preview {
+  background:
+    radial-gradient(ellipse at 50% 44%, #dcd2ff, transparent 66%),
+    radial-gradient(#7c65b81a 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(#faf9ff, #f0edfc);
+  border-color: #e6e0f7;
+}
+
+.album {
+  position: relative;
+  width: min(85%, 315px);
+  aspect-ratio: 1.46;
+  margin: auto;
+  transform: rotate(-6deg);
+}
+
+.cover, .vinyl {
+  position: absolute;
+  height: 100%;
+  aspect-ratio: 1;
+  box-shadow: 0 18px 22px -10px #25184850, 0 3px 5px #21163822;
+}
+
+.cover {
+  left: 0;
+  border-radius: 3px;
+}
+
+.vinyl {
+  right: 0;
+  top: 6%;
+  border: 3px solid #191823;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #201935 2%, #ffc289 2.5% 9%, #fc986e 9.5% 13%, #ffb07c 13.5% 23%, #1e162b 23.5% 25%, transparent 26%),
+    repeating-radial-gradient(circle, #11101a30 0 1px, #ffffff0c 1px 2px, transparent 2px 3px),
+    repeating-conic-gradient(from 10deg, #191725 0deg, #474354 26deg, #17161e 48deg, #232230 95deg, #474354 131deg, #191725 158deg 180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .album { transition: filter 350ms; }
+  .vinyl { transition: transform 350ms; }
+  .album:hover .vinyl { transform: translateX(5%) rotate(24deg); }
+}
