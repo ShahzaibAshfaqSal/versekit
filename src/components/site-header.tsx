@@ -1,9 +1,11 @@
-import { AudioLines, Coins, LogOut } from "lucide-react";
+import { AudioLines, LogOut } from "lucide-react";
 import { logout } from "@/app/auth-actions";
-import { startingCredits } from "@/lib/studio";
+import CreditBalance from "./credit-balance";
 import ThemeToggle from "./theme-toggle";
 
-export default function SiteHeader({ email }: { email?: string }) {
+type HeaderProps = { email: string; credits: number | null } | { email?: never; credits?: never };
+
+export default function SiteHeader({ email, credits }: HeaderProps) {
   return (
     <header className="border-b border-line bg-surface">
       <div className="wrapper flex h-16 items-center justify-between sm:h-18">
@@ -19,10 +21,7 @@ export default function SiteHeader({ email }: { email?: string }) {
               <span className="hidden max-w-52 truncate text-sm font-semibold text-muted md:block" title={email}>
                 {email}
               </span>
-              <span className="flex items-center gap-1.5 rounded-full bg-tint px-3 py-2 text-[13px] font-bold text-accent sm:text-sm">
-                <Coins size={17} aria-hidden />
-                <span><span className="sr-only">Preview balance </span>{startingCredits} credits</span>
-              </span>
+              <CreditBalance credits={credits} />
             </>
           )}
           <ThemeToggle />

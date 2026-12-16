@@ -14,7 +14,7 @@ export async function actionClient() {
   });
 }
 
-export async function currentUser() {
+export async function getViewer() {
   const store = await cookies();
   const supabase = createSupabaseClient({
     getAll: () => store.getAll(),
@@ -23,5 +23,5 @@ export async function currentUser() {
   });
 
   const { data, error } = await supabase.auth.getUser();
-  return error ? null : data.user;
+  return { user: error ? null : data.user, supabase };
 }

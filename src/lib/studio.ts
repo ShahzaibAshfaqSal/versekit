@@ -1,4 +1,3 @@
-export const startingCredits = 10;
 export const costs = { lyrics: 5, prompt: 2 };
 export type Mode = keyof typeof costs;
 

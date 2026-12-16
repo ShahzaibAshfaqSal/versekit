@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
 import RecordSleeve from "@/components/record-sleeve";
 import SiteHeader from "@/components/site-header";
-import { currentUser } from "@/lib/supabase/server";
+import { getViewer } from "@/lib/supabase/server";
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
-  const user = await currentUser();
+  const { user } = await getViewer();
   if (user?.email) redirect("/");
 
   return (

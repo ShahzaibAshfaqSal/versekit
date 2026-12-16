@@ -8,6 +8,8 @@ Use Node.js 22 LTS and npm. In a Supabase project, enable email and password sig
 
 Copy `.env.example` to `.env.local` and set the project URL and publishable key from the project's Connect panel. No database password or service role key is needed. Keep `.env.local` out of Git.
 
+Before starting the app, open **SQL Editor → New query** in the same Supabase project. Run [the database migration](supabase/migrations/20261216000100_profiles_and_generations.sql) once. It creates the profile and history tables and initializes both existing and new users with 10 credits. If your project already has tables with these names, review them before applying the migration.
+
 From the repository root, run
 
 ```sh
@@ -25,11 +27,14 @@ Select **Lyrics** or **Music prompt**, type an idea or use **Inspire me**, then 
 
 The starter ideas are writing prompts. The preview makes no AI requests, stores no drafts and spends no credits.
 
+## Credits and history
+
+The studio reads the signed-in user's balance from `public.profiles`. If it cannot load the balance, retry in the header. A zero balance is valid. Row Level Security restricts profile and generation reads to the owner, and the client has no write privileges on either table. Generations are stored in `public.generations` once the generation service is connected.
+
 ## Next steps
 
-1. Store balances and generation history in Postgres. The current balance is a preview. Give each new account 10 credits and keep its history private.
-2. Connect the two forms to a server-side generation route. Check available credits before calling Gemini. Save the result and deduct credits together on success (5 for lyrics, 2 for a prompt).
-3. Show saved work and the current balance. Test simultaneous requests, provider failures and insufficient credit.
+1. Connect the two forms to a server-side generation route. Check available credits before calling Gemini. Save the result and deduct credits together on success (5 for lyrics, 2 for a prompt).
+2. Show saved work. Test simultaneous requests, provider failures and insufficient credit.
 
 ## Planned AI setup
 
@@ -38,6 +43,8 @@ Both tools need text output. Gemini 3.1 Flash-Lite has [free standard input and 
 When the server route is ready, copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` there. Keep the key server-side and out of Git.
 
 ## Checks
+
+In a disposable local Supabase database, run [the credit tests](supabase/tests/credits.sql) after the migration. They check the signup trigger, privacy between accounts, allowed generation costs, and write restrictions. The test transaction rolls back all test data.
 
 ```sh
 npm run lint

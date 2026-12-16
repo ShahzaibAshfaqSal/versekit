@@ -25,7 +25,7 @@ const defaults = {
 
 type Field = keyof typeof defaults;
 
-export default function Studio() {
+export default function Studio({ credits }: { credits: number | null }) {
   const [mode, setMode] = useState<Mode>("lyrics");
   const [draft, setDraft] = useState(defaults);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -33,6 +33,11 @@ export default function Studio() {
 
   const lyrics = mode === "lyrics";
   const title = draft.idea.trim();
+  const creditNote = credits === null
+    ? "Balance unavailable. Retry from the header."
+    : credits < costs[mode]
+      ? "You don’t have enough credits for this generation."
+      : "Generation is disabled in preview.";
   const details = [
     ["Genre", draft.genre],
     ["Mood", draft.mood],
@@ -172,7 +177,7 @@ export default function Studio() {
               <span className="cost" id="credit-cost"><Coins size={16} aria-hidden />{costs[mode]} credits</span>
             </button>
             <p id="preview-note" className="flex items-center justify-center gap-1.5 pt-3 text-center text-xs font-medium text-muted">
-              <LockKeyhole size={13} aria-hidden /> Generation is disabled in preview.
+              <LockKeyhole size={13} aria-hidden /> {creditNote}
             </p>
           </div>
         </section>
