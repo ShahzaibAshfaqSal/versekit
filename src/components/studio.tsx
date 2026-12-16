@@ -1,12 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check, ChevronDown, Coins, Copy, Dices, Disc3, LoaderCircle, Music2, PenLine,
   RotateCcw, WandSparkles,
 } from "lucide-react";
 import { costs, genres, ideas, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
-import { generateTrack } from "@/app/generate";
+import { checkGeneration, generateTrack } from "@/app/generate";
 import GenerationResult from "./generation-result";
 import RecordSleeve from "./record-sleeve";
 
@@ -25,6 +25,18 @@ const defaults = {
   tempo: tempos[1],
 };
 
+type Phase = "checking" | "waiting" | "submitting" | "ready" | "unavailable";
+
+// Only a request ID is needed to recover a result. Never store the brief or output here.
+function remember(key: string, id: string | null) {
+  try {
+    if (id) sessionStorage.setItem(key, id);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // The database can still find the account's active job if storage is blocked.
+  }
+}
+
 type Field = keyof typeof defaults;
 
 type StudioProps = {
@@ -39,22 +51,85 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const ideaBox = useRef<HTMLTextAreaElement>(null);
 
-  const [pending, setPending] = useState(false);
-  const [failures, setFailures] = useState<Partial<Record<Mode, { error: string; retryId?: string }>>>({});
-  const { error, retryId } = failures[mode] ?? {};
+  const [phase, setPhase] = useState<Phase>("checking");
+  const [error, setError] = useState("");
   const [result, setResult] = useState<string | null>(null);
   const submitting = useRef(false);
+  const request = useRef<string | null>(null);
+  const storageKey = `versekit:request:${viewerId}`;
+  const checking = phase === "checking" || phase === "waiting";
+  const pending = phase !== "ready";
+
+  useEffect(() => {
+    if (!checking) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let misses = 0;
+    let failures = 0;
+    try {
+      request.current ??= sessionStorage.getItem(storageKey);
+    } catch {
+      // Ask the server for the current job without a browser marker.
+    }
+
+    async function poll() {
+      const job = await checkGeneration(request.current, viewerId).catch(() => null);
+      if (stopped) return;
+      if (!job || job.status === "unavailable") {
+        if (++failures >= 3) setPhase("unavailable");
+        else timer = setTimeout(poll, 2000);
+        return;
+      }
+      failures = 0;
+      if (job.status === "pending") {
+        request.current = job.id;
+        remember(storageKey, job.id);
+        setPhase("waiting");
+        setMode(job.kind);
+        timer = setTimeout(poll, 2000);
+        return;
+      }
+
+      if (job.status === "idle" && request.current) {
+        // A very fast reload can beat the initial database insert.
+        if (++misses < 3) {
+          timer = setTimeout(poll, 2000);
+          return;
+        }
+        setError("No active request found. Check History before generating again.");
+      } else if (job.status === "saved") {
+        setMode(job.kind);
+        setDraft({ ...defaults, ...job.inputs });
+        setResult(job.output);
+      } else if (job.status === "failed" || job.status === "expired") {
+        setMode(job.kind);
+        setError("Generation didn’t finish. No credits were spent. You can try again.");
+      }
+      request.current = null;
+      remember(storageKey, null);
+      setPhase("ready");
+    }
+
+    // Defer the first read so a discarded render never initiates a poll.
+    timer = setTimeout(poll, 0);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [checking, storageKey, viewerId]);
 
   const lyrics = mode === "lyrics";
   const title = draft.idea.trim();
   const enough = credits !== null && credits >= costs[mode];
-  const canGenerate = !!title && (enough || !!retryId) && !pending;
-  const buttonText = pending ? (lyrics ? "Writing lyrics…" : "Writing prompt…")
-    : retryId ? "Retry request"
+  const canGenerate = !!title && enough && !pending;
+  const writing = phase === "submitting" || phase === "waiting";
+  const restoring = phase === "waiting" && !title;
+  const buttonText = writing ? (lyrics ? "Writing lyrics…" : "Writing prompt…")
+    : phase === "checking" ? "Checking status…"
+    : phase === "unavailable" ? "Status unavailable"
     : result ? "Generate again"
     : lyrics ? "Generate Lyrics" : "Generate Prompt";
-  const creditNote = pending ? "Writing your track. Leave this page open."
-    : credits === null ? "Balance unavailable. Retry from the header."
+  const creditNote = credits === null ? "Balance unavailable. Retry from the header."
     : !enough ? "You don’t have enough credits for this generation."
     : "Credits are deducted only after a successful save.";
 
@@ -71,34 +146,41 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
   async function generate() {
     if (submitting.current || !canGenerate) return;
     if (!crypto.randomUUID) {
-      setFailures({ ...failures, [mode]: { error: "Open the studio over HTTPS or localhost." } });
+      setError("Open the studio over HTTPS or localhost.");
       return;
     }
     submitting.current = true;
-    setPending(true);
-    setFailures({ ...failures, [mode]: undefined });
-    const id = retryId ?? crypto.randomUUID();
+    setPhase("submitting");
+    setError("");
+    setResult(null);
+    const id = crypto.randomUUID();
+    request.current = id;
+    remember(storageKey, id);
     const { genre, mood, language, instruments, vocals, tempo } = draft;
     const base = { idea: title, genre, mood };
     try {
       const response = await generateTrack(id, mode === "lyrics"
         ? { ...base, kind: mode, language }
         : { ...base, kind: mode, instruments, vocals, tempo }, viewerId);
-      if ("error" in response) {
-        setFailures({ ...failures, [mode]: { error: response.error, retryId: response.retrySame ? id : undefined } });
-      } else {
-        setResult(response.output);
+      if ("checkStatus" in response) {
+        setPhase("checking");
+        return;
       }
+      if ("error" in response) setError(response.error);
+      else setResult(response.output);
+      request.current = null;
+      remember(storageKey, null);
+      setPhase("ready");
     } catch {
-      setFailures({ ...failures, [mode]: { error: "Connection lost. Retry to recover any saved result.", retryId: id } });
+      // A lost response can mean that the save succeeded. Only read its status.
+      setPhase("checking");
     } finally {
       submitting.current = false;
-      setPending(false);
     }
   }
 
   function clearResult() {
-    setFailures({});
+    setError("");
     setResult(null);
     setCopyStatus("idle");
   }
@@ -164,7 +246,25 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
         </div>
       </div>
 
-      <div className="workspace">
+      {pending && (
+        <div className="generation-progress" role="status" aria-live="polite">
+          {phase === "unavailable" ? (
+            <>
+              <span>We couldn’t check your request. Reconnect and check its status before generating again.</span>
+              <button type="button" className="inspire" onClick={() => setPhase("checking")}>Check status</button>
+            </>
+          ) : (
+            <>
+              <LoaderCircle className="shrink-0 motion-safe:animate-spin" size={19} aria-hidden />
+              <span>{writing
+                ? `Writing your ${lyrics ? "lyrics" : "music prompt"}. Please wait. Your result will appear here automatically.`
+                : "Checking for a generation in progress…"}</span>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className={restoring ? "mx-auto max-w-xl" : "workspace"}>
         <fieldset disabled={pending} aria-label="Song details" className="editor panel">
           <div className="mode-switch" role="group" aria-label="Brief type">
             {modes.map(({ id, label, icon: Icon }) => (
@@ -175,8 +275,7 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
                 onClick={() => {
                   if (id === mode) return;
                   setMode(id);
-                  setResult(null);
-                  setCopyStatus("idle");
+                  clearResult();
                 }}
               >
                 <Icon size={17} aria-hidden /> {label}
@@ -184,48 +283,57 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
             ))}
           </div>
 
-          <div className="field">
-            <label htmlFor="idea">{lyrics ? "Song idea" : "Music idea"}</label>
-            <div className="idea-box">
-              <textarea
-                id="idea"
-                ref={ideaBox}
-                dir="auto"
-                maxLength={500}
-                placeholder="A midnight drive through the city after saying goodbye…"
-                value={draft.idea}
-                onChange={(event) => edit("idea", event.target.value)}
-              />
-              <div className="flex items-center justify-between px-3.5">
-                <button type="button" className="inspire" onClick={inspire}>
-                  <Dices size={17} aria-hidden /> Inspire me
-                </button>
-                <span className="text-xs font-medium text-muted tabular-nums">{draft.idea.length}/500</span>
-              </div>
+          {restoring ? (
+            <div className="grid justify-items-center gap-5 py-5 text-center">
+              <div className="w-32"><RecordSleeve mood={draft.mood} /></div>
+              <p className="text-sm font-semibold text-muted">Your original brief will appear with the result.</p>
             </div>
-          </div>
-
-          <div className="pair">
-            {select("genre", "Genre", genres)}
-            {select("mood", "Mood", moods)}
-          </div>
-
-          {lyrics ? select("language", "Language", languages) : (
+          ) : (
             <>
-              <label className="field">
-                <span>Instruments <span className="font-medium text-muted">(optional)</span></span>
-                <input
-                  dir="auto"
-                  placeholder="Piano, acoustic guitar, synths…"
-                  value={draft.instruments}
-                  maxLength={100}
-                  onChange={(event) => edit("instruments", event.target.value)}
-                />
-              </label>
-              <div className="pair performance">
-                {select("vocals", "Vocal style", vocals)}
-                {select("tempo", "Tempo", tempos)}
+              <div className="field">
+                <label htmlFor="idea">{lyrics ? "Song idea" : "Music idea"}</label>
+                <div className="idea-box">
+                  <textarea
+                    id="idea"
+                    ref={ideaBox}
+                    dir="auto"
+                    maxLength={500}
+                    placeholder="A midnight drive through the city after saying goodbye…"
+                    value={draft.idea}
+                    onChange={(event) => edit("idea", event.target.value)}
+                  />
+                  <div className="flex items-center justify-between px-3.5">
+                    <button type="button" className="inspire" onClick={inspire}>
+                      <Dices size={17} aria-hidden /> Inspire me
+                    </button>
+                    <span className="text-xs font-medium text-muted tabular-nums">{draft.idea.length}/500</span>
+                  </div>
+                </div>
               </div>
+
+              <div className="pair">
+                {select("genre", "Genre", genres)}
+                {select("mood", "Mood", moods)}
+              </div>
+
+              {lyrics ? select("language", "Language", languages) : (
+                <>
+                  <label className="field">
+                    <span>Instruments <span className="font-medium text-muted">(optional)</span></span>
+                    <input
+                      dir="auto"
+                      placeholder="Piano, acoustic guitar, synths…"
+                      value={draft.instruments}
+                      maxLength={100}
+                      onChange={(event) => edit("instruments", event.target.value)}
+                    />
+                  </label>
+                  <div className="pair performance">
+                    {select("vocals", "Vocal style", vocals)}
+                    {select("tempo", "Tempo", tempos)}
+                  </div>
+                </>
+              )}
             </>
           )}
 
@@ -239,7 +347,7 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
               aria-describedby="credit-cost preview-note"
             >
               <span id="generate-label">
-                {pending ? <LoaderCircle size={18} aria-hidden className="motion-safe:animate-spin" /> : <WandSparkles size={18} aria-hidden />}
+                <WandSparkles size={18} aria-hidden />
                 {buttonText}
               </span>
               <span className="cost" id="credit-cost"><Coins size={16} aria-hidden />{costs[mode]} credits</span>
@@ -251,7 +359,7 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
           </div>
         </fieldset>
 
-        {result ? (
+        {restoring ? null : result ? (
           <GenerationResult mode={mode} key={result} output={result} onClose={() => setResult(null)} />
         ) : (
           <section aria-label="Brief preview" className="preview panel">

@@ -1,11 +1,12 @@
-import { AudioLines, LogOut } from "lucide-react";
+import Link from "next/link";
+import { AudioLines, History, LogOut, PanelLeft } from "lucide-react";
 import { logout } from "@/app/auth-actions";
 import CreditBalance from "./credit-balance";
 import ThemeToggle from "./theme-toggle";
 
-type HeaderProps = { email: string; credits: number | null } | { email?: never; credits?: never };
+type HeaderProps = { email: string; credits: number | null; history?: boolean } | { email?: never; credits?: never; history?: never };
 
-export default function SiteHeader({ email, credits }: HeaderProps) {
+export default function SiteHeader({ email, credits, history }: HeaderProps) {
   return (
     <header className="border-b border-line bg-surface">
       <div className="wrapper flex h-16 items-center justify-between sm:h-18">
@@ -13,7 +14,7 @@ export default function SiteHeader({ email, credits }: HeaderProps) {
           <span className="brand-icon">
             <AudioLines size={22} strokeWidth={2.5} aria-hidden />
           </span>
-          <span className={email ? "max-[370px]:sr-only" : ""}>Versekit</span>
+          <span className={email ? "max-[450px]:sr-only" : ""}>Versekit</span>
         </div>
         <div className="flex items-center gap-1 sm:gap-4">
           {email && (
@@ -21,6 +22,15 @@ export default function SiteHeader({ email, credits }: HeaderProps) {
               <span className="hidden max-w-52 truncate text-sm font-semibold text-muted md:block" title={email}>
                 {email}
               </span>
+              <Link
+                href={history ? "/" : "/history"}
+                prefetch={false}
+                className="workspace-link"
+                title={history ? "Studio" : "History"}
+              >
+                {history ? <PanelLeft size={17} aria-hidden /> : <History size={17} aria-hidden />}
+                <span className="max-[369px]:sr-only">{history ? "Studio" : "History"}</span>
+              </Link>
               <CreditBalance credits={credits} />
             </>
           )}

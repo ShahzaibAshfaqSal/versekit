@@ -32,7 +32,8 @@ $$;
 
 insert into public.generations (user_id, kind, inputs, output, credits_spent) values
   ('a1111111-1111-4111-a111-111111111111', 'lyrics', '{}', 'first', 5),
-  ('b2222222-2222-4222-b222-222222222222', 'prompt', '{}', 'second', 2);
+  ('b2222222-2222-4222-b222-222222222222', 'prompt', '{}', 'second', 2),
+  ('a1111111-1111-4111-a111-111111111111', 'prompt', '{}', 'first prompt', 2);
 
 set local role authenticated;
 set local request.jwt.claim.sub = 'a1111111-1111-4111-a111-111111111111';
@@ -41,7 +42,9 @@ do $$
 begin
   if (select count(*) from public.profiles) <> 1
     or not exists (select from public.profiles where id = auth.uid())
-    or (select count(*) from public.generations) <> 1
+    or (select count(*) from public.generations) <> 2
+    or exists (select from public.generations where user_id <> auth.uid())
+    or (select output from public.generations where kind = 'prompt') is distinct from 'first prompt'
     or not exists (select from public.generations where output = 'first') then
     raise exception 'Row ownership was not enforced';
   end if;
@@ -58,6 +61,18 @@ begin
     raise exception 'A client could insert history';
   exception when insufficient_privilege then null;
   end;
+end;
+$$;
+
+-- Switching accounts must also change the rows visible in history.
+set local request.jwt.claim.sub = 'b2222222-2222-4222-b222-222222222222';
+do $$
+begin
+  if (select count(*) from public.generations) <> 1
+    or exists (select from public.generations where user_id <> auth.uid())
+    or (select output from public.generations where kind = 'prompt') is distinct from 'second' then
+    raise exception 'History leaked between accounts';
+  end if;
 end;
 $$;
 

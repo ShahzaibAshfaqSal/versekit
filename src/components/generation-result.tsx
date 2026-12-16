@@ -2,17 +2,19 @@ import type { Mode } from "@/lib/studio";
 import { Check, Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-type Props = { mode: Mode; output: string; onClose: () => void };
+type Props = { mode: Mode; output: string; onClose?: () => void };
 
 export default function GenerationResult({ mode, output, onClose }: Props) {
   const name = mode === "lyrics" ? "lyrics" : "prompt";
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  const inStudio = !!onClose;
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    if (!inStudio) return;
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView({ block: "nearest" });
-  }, []);
+  }, [inStudio]);
 
   async function copyOutput() {
     try {
@@ -31,9 +33,11 @@ export default function GenerationResult({ mode, output, onClose }: Props) {
           {copy === "copied" ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
           {copy === "copied" ? "Copied" : `Copy ${name}`}
         </button>
-        <button type="button" className="theme-toggle" onClick={onClose} aria-label="Back to preview">
-          <X size={18} aria-hidden />
-        </button>
+        {onClose && (
+          <button type="button" className="theme-toggle" onClick={onClose} aria-label="Back to preview">
+            <X size={18} aria-hidden />
+          </button>
+        )}
       </div>
       {copy === "failed" && <p role="alert" className="copy-error">Select the text to copy it manually.</p>}
       <div tabIndex={0} className="generation-text">

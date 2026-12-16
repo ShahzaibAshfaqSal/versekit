@@ -16,6 +16,7 @@ In the project's SQL Editor, run each migration once, in order. Skip migrations 
 
 1. [Profiles and generations](supabase/migrations/20261216000100_profiles_and_generations.sql) creates private per-user history and gives existing and new users 10 credits.
 2. [Generation requests](supabase/migrations/20261216000200_generation_requests.sql) adds server-only functions for admitting requests and saving results.
+3. [Generation status](supabase/migrations/20261216000300_generation_status.sql) lets signed-in users check their own pending requests and recover saved results.
 
 From the repository root, run
 
@@ -33,15 +34,17 @@ Open [localhost:3000](http://localhost:3000) and sign up or log in. The app uses
 
 Use the copy button on a saved result to paste it into another tool. **Last lyrics** and **Last prompt** reopen the most recent result in each tab after refreshing. **Copy brief** copies just the idea and settings locally.
 
+Open **History** to browse your saved lyrics and music prompts, newest first. Filter by type and select a title to see the original brief, result, date and credit cost. The history page reads only the signed-in user's records with their Supabase session. Opening or copying saved work is free and makes no Groq calls.
+
 The server validates the active session before starting a request. The database locks the profile while checking the balance and allows one pending request per user. It releases the lock before calling Groq. The provider call has a 30-second timeout and no automatic retries. The next request clears any reservation older than 90 seconds.
 
-Saving the output and deducting credits happen in one transaction. Failed requests cost nothing. If the response is interrupted, use **Retry request** without changing the brief. A repeated request ID returns the saved result without a second charge. Editing the brief or starting a new generation creates a new request.
+Saving the output and deducting credits happen in one transaction. Failed requests cost nothing. The studio remembers the request ID in session storage for this tab. If you refresh while generating, both tools stay disabled while the studio checks Supabase. A completed request restores the result and balance. The status check never calls Groq. If the connection fails, **Check status** repeats the lookup. For an interrupted job, the database stops accepting results after 90 seconds. You can then start a new generation.
 
 The app admits at most 3 attempts per user per minute, 6 across the app per minute and 80 across the app in a rolling 24 hours. Failed provider calls count towards these caps. [Groq limits](https://console.groq.com/docs/rate-limits) also apply across the organization, including token limits. Server logs contain request IDs, states, durations and error codes. Song content is stored in the owner's generation history.
 
 ## Checks
 
-Run the [credit tests](supabase/tests/credits.sql) and [request tests](supabase/tests/generation_requests.sql) in a disposable local database after both migrations. Each test rolls back its changes. The provider tests below mock all Groq requests.
+Run the [credit tests](supabase/tests/credits.sql), [request tests](supabase/tests/generation_requests.sql) and [status tests](supabase/tests/generation_status.sql) in a disposable local database after all three migrations. Each test rolls back its changes. The provider tests below mock all Groq requests.
 
 ```sh
 node --experimental-strip-types --test tests/groq.test.mjs

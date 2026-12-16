@@ -3,16 +3,33 @@
 import { createClient } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { requestLyrics, requestPrompt, type LyricsInput, type PromptInput } from "@/lib/groq";
-import { costs, genres, languages, moods, tempos, vocals } from "@/lib/studio";
+import { costs, genres, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
 import { getViewer } from "@/lib/supabase/server";
 
-type Result = { output: string } | { error: string; retrySame?: boolean };
+type Result = { output: string } | { error: string } | { checkStatus: true };
 
 const requestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const uncertain = {
-  error: "We couldn't confirm the result. Retry this request to recover any saved result.",
-  retrySame: true,
-};
+const uncertain = { checkStatus: true } as const;
+
+type Status =
+  | { status: "idle" | "unavailable" }
+  | { status: "pending" | "failed" | "expired"; kind: Mode; id: string }
+  | { status: "saved"; kind: Mode; id: string; inputs: LyricsInput | PromptInput; output: string };
+
+// Never call start_generation to check progress. It can admit a new paid request.
+export async function checkGeneration(requestId: string | null, viewerId: string): Promise<Status> {
+  const { user, supabase } = await getViewer();
+  if (!user?.email || user.id !== viewerId) return { status: "unavailable" };
+
+  const id = typeof requestId === "string" && requestIdPattern.test(requestId) ? requestId : null;
+  const { data, error } = await supabase.rpc("generation_status", { p_request_id: id });
+  if (error || !data?.status) {
+    console.error("Unable to check generation status", error?.code);
+    return { status: "unavailable" };
+  }
+  if (data.status === "saved" || (data.status === "idle" && id)) refresh();
+  return data;
+}
 
 type Draft = ({ kind: "lyrics" } & LyricsInput) | ({ kind: "prompt" } & PromptInput);
 
@@ -82,9 +99,8 @@ export async function generateTrack(requestId: string, draft: Draft, viewerId: s
         refresh();
         return { error: `You need ${costs[kind]} credits for this generation.` };
       case "busy":
-        return { error: "A generation is already running. Wait for it to finish." };
       case "pending":
-        return { error: "This request is still in progress. Try again shortly.", retrySame: true };
+        return uncertain;
       case "daily_limit":
         return { error: "The studio has reached its daily limit. Try again tomorrow." };
       case "rate_limit":
