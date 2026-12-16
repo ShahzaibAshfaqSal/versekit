@@ -242,7 +242,7 @@ textarea { @apply block h-20 resize-none pt-3 leading-6 outline-none; }
     @apply h-auto w-auto rounded-[10px] border-line bg-surface px-3 text-[13px] enabled:hover:border-accent;
   }
   .copy span { display: inline; }
-  .album {
+  .preview .album {
     grid-column: 1 / -1;
     width: min(76%, 340px);
     margin: 38px auto 0;
@@ -262,7 +262,7 @@ textarea { @apply block h-20 resize-none pt-3 leading-6 outline-none; }
   .studio-heading { padding-block: 16px; }
   .editor { gap: 16px; padding: 22px; }
   textarea { height: 76px; }
-  .album { width: min(72%, 304px); }
+  .preview .album { width: min(72%, 304px); }
 }
 
 @media (max-width: 359px) {
@@ -279,4 +279,51 @@ textarea { @apply block h-20 resize-none pt-3 leading-6 outline-none; }
   @media (hover: hover) {
     .album:hover .vinyl { transform: translateX(5%) rotate(24deg); }
   }
+}
+
+.auth-page {
+  display: grid;
+  place-items: center;
+  min-height: calc(100svh - 72px);
+  padding-block: clamp(20px, 5vh, 64px);
+}
+
+.auth-card {
+  @apply grid w-full max-w-[460px] overflow-hidden bg-surface;
+}
+
+.auth-art {
+  @apply grid place-items-center;
+  padding: 22px;
+  background:
+    radial-gradient(light-dark(#49358420, #ada0fc26) 1px, transparent 1px) center / 16px 16px,
+    radial-gradient(ellipse, light-dark(#cfbbff, #574478), transparent 70%),
+    linear-gradient(145deg, light-dark(#f3efff, #302945), light-dark(#e3e2ff, #252138));
+}
+
+.auth-art .album { width: 112px; }
+.auth-content { padding: clamp(20px, 5vw, 36px); }
+.auth-content h1 { font-size: clamp(1.4rem, 6vw, 1.875rem); line-height: 1.2; }
+.auth-content input { min-width: 0; }
+.password-input { padding-right: 50px; }
+
+.auth-error {
+  color: light-dark(#a5233b, #ffacb6);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.auth-submit { gap: .625rem; }
+.auth-submit:enabled:hover { background: #5634c4; }
+.auth-submit:disabled { cursor: wait; opacity: .8; }
+
+@media (min-width: 860px) {
+  .auth-card { max-width: 930px; grid-template-columns: .95fr 1.05fr; }
+  .auth-content { padding: 54px clamp(36px, 4.2vw, 56px); }
+  .auth-art .album { width: 82%; }
+}
+
+@media (max-height: 680px) and (max-width: 859px) {
+  .auth-art { display: none; }
+  .auth-page { padding-block: 14px; }
 }
