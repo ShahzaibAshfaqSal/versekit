@@ -11,14 +11,14 @@ export default function SiteHeader({ email, credits, history }: HeaderProps) {
   return (
     <header className="border-b border-line bg-surface">
       <SessionSync signedIn={!!email} history={history} />
-      <div className="wrapper flex h-16 items-center justify-between sm:h-18">
+      <div className="wrapper flex h-16 items-center justify-between gap-2 sm:h-18">
         <div className="flex items-center gap-2 text-[21px] font-extrabold tracking-[-0.045em] sm:gap-2.5 sm:text-2xl">
           <span className="brand-icon">
             <AudioLines size={22} strokeWidth={2.5} aria-hidden />
           </span>
           <span className={email ? "max-[450px]:sr-only" : ""}>Versekit</span>
         </div>
-        <div className="flex items-center gap-1 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-4">
           {email && (
             <>
               <span className="hidden max-w-52 truncate text-sm font-semibold text-muted md:block" title={email}>

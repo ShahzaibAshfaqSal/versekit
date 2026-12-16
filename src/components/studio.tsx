@@ -54,6 +54,7 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
 
   const [phase, setPhase] = useState<Phase>("checking");
   const [error, setError] = useState("");
+  const [retrying, setRetrying] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const submitting = useRef(false);
   const request = useRef<string | null>(null);
@@ -124,8 +125,14 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
         return;
       }
       if (job.status === "idle" && id) {
-        setError("No active request found. Check History before generating again.");
-      } else if (job.status === "saved") {
+        // No row yet is not proof of failure. A delayed original and its
+        // retry must compete for the same (user_id, request_id) in Postgres.
+        setRetrying(true);
+        setPhase("ready");
+        return;
+      }
+      setRetrying(false);
+      if (job.status === "saved") {
         setMode(job.kind);
         setDraft({ ...defaults, ...job.inputs });
         setResult(job.output);
@@ -156,10 +163,12 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
   const buttonText = otherRequest && checking ? "In progress…" : writing ? (lyrics ? "Writing lyrics…" : "Writing prompt…")
     : phase === "checking" ? "Checking status…"
     : phase === "unavailable" ? "Status unavailable"
+    : retrying ? "Retry request"
     : result ? "Generate again"
     : lyrics ? "Generate Lyrics" : "Generate Prompt";
   const creditNote = credits === null ? "Balance unavailable. Retry from the header."
     : !enough ? "You don’t have enough credits for this generation."
+    : retrying && !pending ? "We couldn’t confirm the first attempt. Retrying the same brief will reuse the original request."
     : "Credits are deducted only after a successful save.";
 
   const details = [
@@ -182,7 +191,7 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
     setPhase("submitting");
     setError("");
     setResult(null);
-    const id = crypto.randomUUID();
+    const id = request.current ?? crypto.randomUUID();
     request.current = id;
     remember(storageKey, id);
     tabs.current?.postMessage(id);
@@ -196,11 +205,17 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
         setPhase("checking");
         return;
       }
-      if ("error" in response) setError(response.error);
-      else {
+      if ("error" in response) {
+        setError(response.error);
+        if (retrying && response.keepRequest) {
+          setPhase("ready");
+          return;
+        }
+      } else {
         setResult(response.output);
         notifySaved();
       }
+      setRetrying(false);
       request.current = null;
       remember(storageKey, null);
       setPhase("ready");

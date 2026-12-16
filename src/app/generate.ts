@@ -6,7 +6,7 @@ import { requestLyrics, requestPrompt, type LyricsInput, type PromptInput } from
 import { costs, genres, hasIdea, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
 import { getViewer } from "@/lib/supabase/server";
 
-type Result = { output: string } | { error: string } | { checkStatus: true };
+type Result = { output: string } | { error: string; keepRequest?: boolean } | { checkStatus: true };
 
 const requestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const uncertain = { checkStatus: true } as const;
@@ -27,7 +27,9 @@ export async function checkGeneration(requestId: string | null, viewerId: string
     console.error("Unable to check generation status", error?.code);
     return { status: "unavailable" };
   }
-  if (data.status === "saved" || (data.status === "idle" && id)) refresh();
+  // A newly opened tab can render the old balance just before another tab
+  // saves. Its first status check then sees "idle" without a request ID.
+  if (data.status === "saved" || data.status === "idle") refresh();
   return data;
 }
 
@@ -55,13 +57,13 @@ function parseDraft(draft: Draft) {
 export async function generateTrack(requestId: string, draft: Draft, viewerId: string): Promise<Result> {
   const parsed = parseDraft(draft);
   if (!parsed || typeof requestId !== "string" || !requestIdPattern.test(requestId)) {
-    return { error: "Enter a music idea and check the selected settings." };
+    return { error: "Enter a music idea and check the selected settings.", keepRequest: true };
   }
   const { kind, inputs } = parsed;
 
   const { user } = await getViewer();
   if (!user?.email || user.id !== viewerId) {
-    return { error: "Your session changed. Reload the page and sign in again." };
+    return { error: "Your session changed. Reload the page and sign in again.", keepRequest: true };
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -70,7 +72,7 @@ export async function generateTrack(requestId: string, draft: Draft, viewerId: s
   const model = process.env.GROQ_MODEL ?? "openai/gpt-oss-120b";
   if (!url || !secret?.startsWith("sb_secret_") || !apiKey || model !== "openai/gpt-oss-120b") {
     console.error("Generation is missing a server key or has an unsupported model.");
-    return { error: "Generation is unavailable. Please try again later." };
+    return { error: "Generation is unavailable. Please try again later.", keepRequest: true };
   }
 
   // Never pass browser cookies to the privileged client.
@@ -96,14 +98,17 @@ export async function generateTrack(requestId: string, draft: Draft, viewerId: s
         return { output: job.output };
       case "insufficient":
         refresh();
-        return { error: `You need ${costs[kind]} credits for this generation.` };
+        return { error: `You need ${costs[kind]} credits for this generation.`, keepRequest: true };
+      case "conflict":
+        refresh();
+        return { error: "Your previous request used different settings. Check History before starting another generation." };
       case "busy":
       case "pending":
         return uncertain;
       case "daily_limit":
-        return { error: "The studio has reached its daily limit. Try again tomorrow." };
+        return { error: "The studio has reached its daily limit. Try again tomorrow.", keepRequest: true };
       case "rate_limit":
-        return { error: "The studio is busy. Wait a minute before trying again." };
+        return { error: "The studio is busy. Wait a minute before trying again.", keepRequest: true };
       case "started":
         break;
       default:
