@@ -2,10 +2,12 @@
 
 import { useRef, useState } from "react";
 import {
-  Check, ChevronDown, Coins, Copy, Dices, Disc3, LockKeyhole, Music2, PenLine,
+  Check, ChevronDown, Coins, Copy, Dices, Disc3, LoaderCircle, Music2, PenLine,
   RotateCcw, WandSparkles,
 } from "lucide-react";
 import { costs, genres, ideas, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
+import { generateLyrics } from "@/app/generate-lyrics";
+import LyricsResult from "./lyrics-result";
 import RecordSleeve from "./record-sleeve";
 
 const modes = [
@@ -25,19 +27,33 @@ const defaults = {
 
 type Field = keyof typeof defaults;
 
-export default function Studio({ credits }: { credits: number | null }) {
+type StudioProps = {
+  credits: number | null;
+  latestLyrics: string | null;
+  viewerId: string;
+};
+
+export default function Studio({ credits, latestLyrics, viewerId }: StudioProps) {
   const [mode, setMode] = useState<Mode>("lyrics");
   const [draft, setDraft] = useState(defaults);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const ideaBox = useRef<HTMLTextAreaElement>(null);
 
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [retryId, setRetryId] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  const submitting = useRef(false);
+
   const lyrics = mode === "lyrics";
   const title = draft.idea.trim();
-  const creditNote = credits === null
-    ? "Balance unavailable. Retry from the header."
-    : credits < costs[mode]
-      ? "You don’t have enough credits for this generation."
-      : "Generation is disabled in preview.";
+  const enough = credits !== null && credits >= costs[mode];
+  const creditNote = !lyrics ? "Music prompts are in preview."
+    : pending ? "Writing your song. Leave this page open."
+    : credits === null ? "Balance unavailable. Retry from the header."
+    : !enough ? "You don’t have enough credits for this generation."
+    : "Credits are deducted once the lyrics are saved.";
+
   const details = [
     ["Genre", draft.genre],
     ["Mood", draft.mood],
@@ -48,14 +64,50 @@ export default function Studio({ credits }: { credits: number | null }) {
 
   const shortDetails = [draft.genre, draft.mood, lyrics ? draft.language : draft.tempo];
 
+  async function generate() {
+    if (submitting.current || !lyrics || !title || (!enough && !retryId)) return;
+    if (!crypto.randomUUID) {
+      setError("Open the studio over HTTPS or localhost to generate lyrics.");
+      return;
+    }
+    submitting.current = true;
+    setPending(true);
+    setError("");
+    const id = retryId ?? crypto.randomUUID();
+    const { genre, mood, language } = draft;
+    try {
+      const response = await generateLyrics(id, { idea: title, genre, mood, language }, viewerId);
+      if ("error" in response) {
+        setError(response.error);
+        setRetryId(response.retrySame ? id : null);
+      } else {
+        setResult(response.output);
+        setRetryId(null);
+      }
+    } catch {
+      setError("Connection lost. Retry this request to recover any saved lyrics.");
+      setRetryId(id);
+    } finally {
+      submitting.current = false;
+      setPending(false);
+    }
+  }
+
+  function clearResult() {
+    setError("");
+    setResult(null);
+    setRetryId(null);
+    setCopyStatus("idle");
+  }
+
   function edit(field: Field, value: string) {
     setDraft({ ...draft, [field]: value });
-    setCopyStatus("idle");
+    clearResult();
   }
 
   function reset() {
     setDraft(defaults);
-    setCopyStatus("idle");
+    clearResult();
     ideaBox.current?.focus();
   }
 
@@ -97,13 +149,20 @@ export default function Studio({ credits }: { credits: number | null }) {
     <>
       <div className="studio-heading">
         <h1>Songwriting studio</h1>
-        <button className="reset" type="button" onClick={reset}>
-          <RotateCcw size={16} aria-hidden /> Reset
-        </button>
+        <div className="flex items-center gap-4">
+          {lyrics && latestLyrics && !result && (
+            <button type="button" className="inspire" disabled={pending} onClick={() => setResult(latestLyrics)}>
+              Last lyrics
+            </button>
+          )}
+          <button className="reset" type="button" disabled={pending} onClick={reset}>
+            <RotateCcw size={16} aria-hidden /> Reset
+          </button>
+        </div>
       </div>
 
       <div className="workspace">
-        <section aria-label="Song details" className="editor panel">
+        <fieldset disabled={pending} aria-label="Song details" className="editor panel">
           <div className="mode-switch" role="group" aria-label="Brief type">
             {modes.map(({ id, label, icon: Icon }) => (
               <button
@@ -112,6 +171,7 @@ export default function Studio({ credits }: { credits: number | null }) {
                 aria-pressed={mode === id}
                 onClick={() => {
                   setMode(id);
+                  setResult(null);
                   setCopyStatus("idle");
                 }}
               >
@@ -168,46 +228,55 @@ export default function Studio({ credits }: { credits: number | null }) {
           <div>
             <button
               type="button"
-              disabled
+              disabled={pending || !lyrics || !title || (!enough && !retryId)}
+              onClick={generate}
               className="generate"
               aria-labelledby="generate-label"
               aria-describedby="credit-cost preview-note"
             >
-              <span id="generate-label"><WandSparkles size={18} aria-hidden />{lyrics ? "Generate Lyrics" : "Generate Prompt"}</span>
+              <span id="generate-label">
+                {pending ? <LoaderCircle size={18} aria-hidden className="motion-safe:animate-spin" /> : <WandSparkles size={18} aria-hidden />}
+                {!lyrics ? "Generate Prompt" : pending ? "Writing lyrics…" : retryId ? "Retry request" : result ? "Generate again" : "Generate Lyrics"}
+              </span>
               <span className="cost" id="credit-cost"><Coins size={16} aria-hidden />{costs[mode]} credits</span>
             </button>
-            <p id="preview-note" className="flex items-center justify-center gap-1.5 pt-3 text-center text-xs font-medium text-muted">
-              <LockKeyhole size={13} aria-hidden /> {creditNote}
+            <p role="status" id="preview-note" className="flex items-center justify-center gap-1.5 pt-3 text-center text-xs font-medium text-muted">
+              {creditNote}
             </p>
+            {lyrics && error && <p className="auth-error pt-2 text-center" role="alert">{error}</p>}
           </div>
-        </section>
+        </fieldset>
 
-        <section aria-label="Brief preview" className="preview panel">
-          <h2 className="preview-heading"><Disc3 size={19} aria-hidden /> Track preview</h2>
-          <RecordSleeve mood={draft.mood} />
-          <div className="track">
-            <p dir="auto" className="track-title">{title || "Untitled track"}</p>
-            <p className="track-details">
-              <span className="min-[860px]:hidden">{shortDetails.join(" · ")}</span>
-              <span className="max-[860px]:hidden">{details.map(([, value]) => value).join(" · ")}</span>
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label={copyStatus === "copied" ? "Brief copied" : "Copy brief"}
-            className="copy"
-            title="Copy brief"
-            disabled={!title}
-            onClick={copyBrief}
-          >
-            {copyStatus === "copied" ? <Check size={17} aria-hidden /> : <Copy size={16} aria-hidden />}
-            <span>{copyStatus === "copied" ? "Copied" : "Copy brief"}</span>
-          </button>
-          <div role="status" className={copyStatus === "failed" ? "copy-error" : "sr-only"}>
-            {copyStatus === "failed" && "Clipboard unavailable. Select the song idea to copy it manually."}
-            {copyStatus === "copied" && "Brief copied"}
-          </div>
-        </section>
+        {result ? (
+          <LyricsResult key={result} output={result} onClose={() => setResult(null)} />
+        ) : (
+          <section aria-label="Brief preview" className="preview panel">
+            <h2 className="preview-heading"><Disc3 size={19} aria-hidden /> Track preview</h2>
+            <RecordSleeve mood={draft.mood} />
+            <div className="track">
+              <p dir="auto" className="track-title">{title || "Untitled track"}</p>
+              <p className="track-details">
+                <span className="min-[860px]:hidden">{shortDetails.join(" · ")}</span>
+                <span className="max-[860px]:hidden">{details.map(([, value]) => value).join(" · ")}</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label={copyStatus === "copied" ? "Brief copied" : "Copy brief"}
+              className="copy"
+              title="Copy brief"
+              disabled={!title}
+              onClick={copyBrief}
+            >
+              {copyStatus === "copied" ? <Check size={17} aria-hidden /> : <Copy size={16} aria-hidden />}
+              <span>{copyStatus === "copied" ? "Copied" : "Copy brief"}</span>
+            </button>
+            <div role="status" className={copyStatus === "failed" ? "copy-error" : "sr-only"}>
+              {copyStatus === "failed" && "Clipboard unavailable. Select the song idea to copy it manually."}
+              {copyStatus === "copied" && "Brief copied"}
+            </div>
+          </section>
+        )}
       </div>
     </>
   );
