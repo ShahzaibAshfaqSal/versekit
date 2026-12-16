@@ -1,7 +1,11 @@
+import type { Mode } from "@/lib/studio";
 import { Check, Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-export default function LyricsResult({ output, onClose }: { output: string; onClose: () => void }) {
+type Props = { mode: Mode; output: string; onClose: () => void };
+
+export default function GenerationResult({ mode, output, onClose }: Props) {
+  const name = mode === "lyrics" ? "lyrics" : "prompt";
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -10,7 +14,7 @@ export default function LyricsResult({ output, onClose }: { output: string; onCl
     heading.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
-  async function copyLyrics() {
+  async function copyOutput() {
     try {
       await navigator.clipboard.writeText(output);
       setCopy("copied");
@@ -20,20 +24,21 @@ export default function LyricsResult({ output, onClose }: { output: string; onCl
   }
 
   return (
-    <section className="panel lyrics-result" aria-label="Lyrics result">
+    <section className="panel generation-result" aria-label={mode === "lyrics" ? "Lyrics result" : "Music prompt result"}>
       <div className="flex flex-wrap items-center gap-2 border-b border-line pb-3">
-        <h2 ref={heading} tabIndex={-1} className="mr-auto scroll-mt-8 font-extrabold outline-none">Saved lyrics</h2>
-        <button type="button" className="inspire" onClick={copyLyrics}>
+        <h2 ref={heading} tabIndex={-1} className="mr-auto scroll-mt-8 font-extrabold outline-none">Saved {name}</h2>
+        <button type="button" className="inspire" onClick={copyOutput}>
           {copy === "copied" ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
-          {copy === "copied" ? "Copied" : "Copy lyrics"}
+          {copy === "copied" ? "Copied" : `Copy ${name}`}
         </button>
         <button type="button" className="theme-toggle" onClick={onClose} aria-label="Back to preview">
           <X size={18} aria-hidden />
         </button>
       </div>
-      {copy === "failed" && <p role="alert" className="copy-error">Select the lyrics to copy them manually.</p>}
-      <div tabIndex={0} className="lyrics-text">
+      {copy === "failed" && <p role="alert" className="copy-error">Select the text to copy it manually.</p>}
+      <div tabIndex={0} className="generation-text">
         {output.split("\n\n").map((part, index) => {
+          if (mode === "prompt") return <p key={index} dir="auto">{part}</p>;
           const [label, ...lines] = part.split("\n");
           return (
             <div key={index}>

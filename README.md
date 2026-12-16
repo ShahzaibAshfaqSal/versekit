@@ -28,7 +28,10 @@ Open [localhost:3000](http://localhost:3000) and sign up or log in. The app uses
 
 ## Studio
 
-Enter an idea, genre, mood and language. **Generate Lyrics** sends these four fields to Groq. A saved song costs 5 credits. **Copy lyrics** copies the song, and **Last lyrics** reopens the most recent song after a refresh. **Copy brief** copies the idea and settings locally. Music prompts are still in preview.
+- **Generate Lyrics** uses the idea, genre, mood and language to write a song for 5 credits.
+- **Generate Prompt** uses the idea, genre, mood, vocal style and tempo to create a music-generation prompt for 2 credits. Specify instruments or leave the field blank for suggestions. Select **Instrumental** for music without vocals.
+
+Use the copy button on a saved result to paste it into another tool. **Last lyrics** and **Last prompt** reopen the most recent result in each tab after refreshing. **Copy brief** copies just the idea and settings locally.
 
 The server validates the active session before starting a request. The database locks the profile while checking the balance and allows one pending request per user. It releases the lock before calling Groq. The provider call has a 30-second timeout and no automatic retries. The next request clears any reservation older than 90 seconds.
 

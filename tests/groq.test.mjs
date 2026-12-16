@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { requestLyrics } from "../src/lib/groq.ts";
+import { requestLyrics, requestPrompt } from "../src/lib/groq.ts";
 
 const input = { idea: "The last train", genre: "Pop", mood: "Calm", language: "English" };
 const model = "openai/gpt-oss-120b";
@@ -37,6 +37,46 @@ for (const [name, respond, expected] of [
   test(`${name} returns no lyrics and never retries`, async (t) => {
     const fetch = t.mock.method(globalThis, "fetch", respond);
     const result = await requestLyrics(input, model, "fake");
+    assert.equal(result.error, expected);
+    assert.equal(result.output, undefined);
+    assert.equal(fetch.mock.callCount(), 1);
+  });
+}
+
+const direction = {
+  idea: "A rooftop in the rain", mood: "Dreamy", genre: "Indie",
+  instruments: "Sitar, electric piano", vocals: "Instrumental", tempo: "Slow",
+};
+const prompt = {
+  style: "Slow indie pulse at 68 BPM, with a dreamy swing.",
+  instrumentation: "Lead sitar over electric piano chords, no vocals.",
+  arrangement: "Build from soft rain to a full refrain, then fade.",
+  production: "Keep the sitar close and the keys wide.",
+};
+
+test("a prompt sends the selected settings and returns copyable prose", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (_, options) => {
+    const body = JSON.parse(options.body);
+    assert.equal(body.response_format.json_schema.name, "music_prompt");
+    assert.equal(body.response_format.json_schema.strict, true);
+    assert.deepEqual(JSON.parse(body.messages[1].content), direction);
+    return completion(JSON.stringify(prompt));
+  });
+  const result = await requestPrompt(direction, model, "fake");
+  assert.equal(result.output, Object.values(prompt).join("\n\n"));
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+for (const [name, respond, expected] of [
+  ["missing production", () => completion(JSON.stringify({ ...prompt, production: undefined })), "invalid_output"],
+  ["empty arrangement", () => completion(JSON.stringify({ ...prompt, arrangement: " " })), "invalid_output"],
+  ["wrong format", () => completion(JSON.stringify(song)), "invalid_output"],
+  ["truncated prompt", () => completion(JSON.stringify(prompt), "length"), "invalid_output"],
+  ["rate limited", () => new Response(null, { status: 429 }), "rate_limit"],
+]) {
+  test(`prompt rejects ${name} without retrying`, async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", respond);
+    const result = await requestPrompt(direction, model, "fake");
     assert.equal(result.error, expected);
     assert.equal(result.output, undefined);
     assert.equal(fetch.mock.callCount(), 1);

@@ -6,8 +6,8 @@ import {
   RotateCcw, WandSparkles,
 } from "lucide-react";
 import { costs, genres, ideas, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
-import { generateLyrics } from "@/app/generate-lyrics";
-import LyricsResult from "./lyrics-result";
+import { generateTrack } from "@/app/generate";
+import GenerationResult from "./generation-result";
 import RecordSleeve from "./record-sleeve";
 
 const modes = [
@@ -29,30 +29,34 @@ type Field = keyof typeof defaults;
 
 type StudioProps = {
   credits: number | null;
-  latestLyrics: string | null;
+  latest: Record<Mode, string | null>;
   viewerId: string;
 };
 
-export default function Studio({ credits, latestLyrics, viewerId }: StudioProps) {
+export default function Studio({ credits, latest, viewerId }: StudioProps) {
   const [mode, setMode] = useState<Mode>("lyrics");
   const [draft, setDraft] = useState(defaults);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const ideaBox = useRef<HTMLTextAreaElement>(null);
 
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [retryId, setRetryId] = useState<string | null>(null);
+  const [failures, setFailures] = useState<Partial<Record<Mode, { error: string; retryId?: string }>>>({});
+  const { error, retryId } = failures[mode] ?? {};
   const [result, setResult] = useState<string | null>(null);
   const submitting = useRef(false);
 
   const lyrics = mode === "lyrics";
   const title = draft.idea.trim();
   const enough = credits !== null && credits >= costs[mode];
-  const creditNote = !lyrics ? "Music prompts are in preview."
-    : pending ? "Writing your song. Leave this page open."
+  const canGenerate = !!title && (enough || !!retryId) && !pending;
+  const buttonText = pending ? (lyrics ? "Writing lyrics…" : "Writing prompt…")
+    : retryId ? "Retry request"
+    : result ? "Generate again"
+    : lyrics ? "Generate Lyrics" : "Generate Prompt";
+  const creditNote = pending ? "Writing your track. Leave this page open."
     : credits === null ? "Balance unavailable. Retry from the header."
     : !enough ? "You don’t have enough credits for this generation."
-    : "Credits are deducted once the lyrics are saved.";
+    : "Credits are deducted only after a successful save.";
 
   const details = [
     ["Genre", draft.genre],
@@ -65,28 +69,28 @@ export default function Studio({ credits, latestLyrics, viewerId }: StudioProps)
   const shortDetails = [draft.genre, draft.mood, lyrics ? draft.language : draft.tempo];
 
   async function generate() {
-    if (submitting.current || !lyrics || !title || (!enough && !retryId)) return;
+    if (submitting.current || !canGenerate) return;
     if (!crypto.randomUUID) {
-      setError("Open the studio over HTTPS or localhost to generate lyrics.");
+      setFailures({ ...failures, [mode]: { error: "Open the studio over HTTPS or localhost." } });
       return;
     }
     submitting.current = true;
     setPending(true);
-    setError("");
+    setFailures({ ...failures, [mode]: undefined });
     const id = retryId ?? crypto.randomUUID();
-    const { genre, mood, language } = draft;
+    const { genre, mood, language, instruments, vocals, tempo } = draft;
+    const base = { idea: title, genre, mood };
     try {
-      const response = await generateLyrics(id, { idea: title, genre, mood, language }, viewerId);
+      const response = await generateTrack(id, mode === "lyrics"
+        ? { ...base, kind: mode, language }
+        : { ...base, kind: mode, instruments, vocals, tempo }, viewerId);
       if ("error" in response) {
-        setError(response.error);
-        setRetryId(response.retrySame ? id : null);
+        setFailures({ ...failures, [mode]: { error: response.error, retryId: response.retrySame ? id : undefined } });
       } else {
         setResult(response.output);
-        setRetryId(null);
       }
     } catch {
-      setError("Connection lost. Retry this request to recover any saved lyrics.");
-      setRetryId(id);
+      setFailures({ ...failures, [mode]: { error: "Connection lost. Retry to recover any saved result.", retryId: id } });
     } finally {
       submitting.current = false;
       setPending(false);
@@ -94,9 +98,8 @@ export default function Studio({ credits, latestLyrics, viewerId }: StudioProps)
   }
 
   function clearResult() {
-    setError("");
+    setFailures({});
     setResult(null);
-    setRetryId(null);
     setCopyStatus("idle");
   }
 
@@ -150,9 +153,9 @@ export default function Studio({ credits, latestLyrics, viewerId }: StudioProps)
       <div className="studio-heading">
         <h1>Songwriting studio</h1>
         <div className="flex items-center gap-4">
-          {lyrics && latestLyrics && !result && (
-            <button type="button" className="inspire" disabled={pending} onClick={() => setResult(latestLyrics)}>
-              Last lyrics
+          {latest[mode] && !result && (
+            <button type="button" className="inspire" disabled={pending} onClick={() => setResult(latest[mode])}>
+              {lyrics ? "Last lyrics" : "Last prompt"}
             </button>
           )}
           <button className="reset" type="button" disabled={pending} onClick={reset}>
@@ -170,6 +173,7 @@ export default function Studio({ credits, latestLyrics, viewerId }: StudioProps)
                 type="button"
                 aria-pressed={mode === id}
                 onClick={() => {
+                  if (id === mode) return;
                   setMode(id);
                   setResult(null);
                   setCopyStatus("idle");
@@ -181,7 +185,7 @@ export default function Studio({ credits, latestLyrics, viewerId }: StudioProps)
           </div>
 
           <div className="field">
-            <label htmlFor="idea">Song idea</label>
+            <label htmlFor="idea">{lyrics ? "Song idea" : "Music idea"}</label>
             <div className="idea-box">
               <textarea
                 id="idea"
@@ -209,7 +213,7 @@ export default function Studio({ credits, latestLyrics, viewerId }: StudioProps)
           {lyrics ? select("language", "Language", languages) : (
             <>
               <label className="field">
-                Instruments
+                <span>Instruments <span className="font-medium text-muted">(optional)</span></span>
                 <input
                   dir="auto"
                   placeholder="Piano, acoustic guitar, synths…"
@@ -228,7 +232,7 @@ export default function Studio({ credits, latestLyrics, viewerId }: StudioProps)
           <div>
             <button
               type="button"
-              disabled={pending || !lyrics || !title || (!enough && !retryId)}
+              disabled={!canGenerate}
               onClick={generate}
               className="generate"
               aria-labelledby="generate-label"
@@ -236,19 +240,19 @@ export default function Studio({ credits, latestLyrics, viewerId }: StudioProps)
             >
               <span id="generate-label">
                 {pending ? <LoaderCircle size={18} aria-hidden className="motion-safe:animate-spin" /> : <WandSparkles size={18} aria-hidden />}
-                {!lyrics ? "Generate Prompt" : pending ? "Writing lyrics…" : retryId ? "Retry request" : result ? "Generate again" : "Generate Lyrics"}
+                {buttonText}
               </span>
               <span className="cost" id="credit-cost"><Coins size={16} aria-hidden />{costs[mode]} credits</span>
             </button>
             <p role="status" id="preview-note" className="flex items-center justify-center gap-1.5 pt-3 text-center text-xs font-medium text-muted">
               {creditNote}
             </p>
-            {lyrics && error && <p className="auth-error pt-2 text-center" role="alert">{error}</p>}
+            {error && <p className="auth-error pt-2 text-center" role="alert">{error}</p>}
           </div>
         </fieldset>
 
         {result ? (
-          <LyricsResult key={result} output={result} onClose={() => setResult(null)} />
+          <GenerationResult mode={mode} key={result} output={result} onClose={() => setResult(null)} />
         ) : (
           <section aria-label="Brief preview" className="preview panel">
             <h2 className="preview-heading"><Disc3 size={19} aria-hidden /> Track preview</h2>
