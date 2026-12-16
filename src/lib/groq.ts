@@ -14,14 +14,19 @@ const songSchema = {
   additionalProperties: false,
 };
 
+// Exclude invisible-only text and malformed Unicode before storing the result.
+function validLine(value: unknown, limit: number): value is string {
+  return typeof value === "string" && value.length <= limit &&
+    !/[\r\n\0\p{Cs}]/u.test(value) && /[^\s\p{Cf}\p{Cc}\p{M}]/u.test(value);
+}
+
 function formatSong(content: string): string | null {
   try {
     const song = JSON.parse(content);
     for (const section of sections) {
       const lines = song[section];
       if (!Array.isArray(lines) || lines.length < 2 || lines.length > 8) return null;
-      if (lines.some(line => typeof line !== "string" || !line.trim() ||
-        line.length > 300 || /[\r\n\0]/.test(line))) return null;
+      if (!lines.every(line => validLine(line, 300))) return null;
     }
     return [
       "[Verse 1]", ...song.verse1, "", "[Chorus]", ...song.chorus, "",
@@ -54,11 +59,9 @@ const promptSchema = {
 function formatPrompt(content: string): string | null {
   try {
     const prompt = JSON.parse(content);
-    const parts = promptSchema.required.map(field => prompt[field]?.trim());
-    if (parts.some(part => !part || part.length < 15 || part.length > 650 || /[\r\n\0]/.test(part))) {
-      return null;
-    }
-    return parts.join("\n\n");
+    const parts = promptSchema.required.map(field => prompt[field]);
+    if (!parts.every(part => validLine(part, 650) && part.trim().length >= 15)) return null;
+    return parts.map(part => part.trim()).join("\n\n");
   } catch {
     return null;
   }

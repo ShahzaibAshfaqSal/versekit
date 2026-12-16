@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AudioLines, History, LogOut, PanelLeft } from "lucide-react";
 import { logout } from "@/app/auth-actions";
+import SessionSync from "./session-sync";
 import CreditBalance from "./credit-balance";
 import ThemeToggle from "./theme-toggle";
 
@@ -9,6 +10,7 @@ type HeaderProps = { email: string; credits: number | null; history?: boolean } 
 export default function SiteHeader({ email, credits, history }: HeaderProps) {
   return (
     <header className="border-b border-line bg-surface">
+      <SessionSync signedIn={!!email} history={history} />
       <div className="wrapper flex h-16 items-center justify-between sm:h-18">
         <div className="flex items-center gap-2 text-[21px] font-extrabold tracking-[-0.045em] sm:gap-2.5 sm:text-2xl">
           <span className="brand-icon">

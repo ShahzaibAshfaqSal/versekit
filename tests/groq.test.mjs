@@ -32,6 +32,8 @@ for (const [name, respond, expected] of [
   ["cut off", () => completion(JSON.stringify(song), "length"), "invalid_output"],
   ["bad JSON", () => completion("this is not a song"), "invalid_output"],
   ["short chorus", () => completion(JSON.stringify({ ...song, chorus: [" "] })), "invalid_output"],
+  ["invisible chorus", () => completion(JSON.stringify({ ...song, chorus: ["\u200b", "\u200b"] })), "invalid_output"],
+  ["unpaired surrogate", () => completion(JSON.stringify({ ...song, bridge: ["\ud800", "next"] })), "invalid_output"],
   ["missing sections", () => completion("{}"), "invalid_output"],
 ]) {
   test(`${name} returns no lyrics and never retries`, async (t) => {
@@ -70,6 +72,7 @@ test("a prompt sends the selected settings and returns copyable prose", async (t
 for (const [name, respond, expected] of [
   ["missing production", () => completion(JSON.stringify({ ...prompt, production: undefined })), "invalid_output"],
   ["empty arrangement", () => completion(JSON.stringify({ ...prompt, arrangement: " " })), "invalid_output"],
+  ["invisible style", () => completion(JSON.stringify({ ...prompt, style: "\u200b".repeat(20) })), "invalid_output"],
   ["wrong format", () => completion(JSON.stringify(song)), "invalid_output"],
   ["truncated prompt", () => completion(JSON.stringify(prompt), "length"), "invalid_output"],
   ["rate limited", () => new Response(null, { status: 429 }), "rate_limit"],
@@ -82,3 +85,10 @@ for (const [name, respond, expected] of [
     assert.equal(fetch.mock.callCount(), 1);
   });
 }
+
+test("valid Unicode lyrics keep their script and emoji", async (t) => {
+  const chorus = ["رات کی بارش", "چاندنی کی دھن 🌙"];
+  t.mock.method(globalThis, "fetch", () => completion(JSON.stringify({ ...song, chorus })));
+  const result = await requestLyrics({ ...input, language: "Urdu" }, model, "fake");
+  assert.ok(result.output.includes(chorus.join("\n")));
+});

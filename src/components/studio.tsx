@@ -5,9 +5,10 @@ import {
   Check, ChevronDown, Coins, Copy, Dices, Disc3, LoaderCircle, Music2, PenLine,
   RotateCcw, WandSparkles,
 } from "lucide-react";
-import { costs, genres, ideas, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
+import { costs, genres, hasIdea, ideas, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
 import { checkGeneration, generateTrack } from "@/app/generate";
-import GenerationResult from "./generation-result";
+import GenerationResult, { LastResult } from "./generation-result";
+import { notifySaved } from "./session-sync";
 import RecordSleeve from "./record-sleeve";
 
 const modes = [
@@ -57,8 +58,26 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
   const submitting = useRef(false);
   const request = useRef<string | null>(null);
   const storageKey = `versekit:request:${viewerId}`;
+  const [otherRequest, setOtherRequest] = useState<string | null>(null);
+  const tabs = useRef<BroadcastChannel | null>(null);
   const checking = phase === "checking" || phase === "waiting";
   const pending = phase !== "ready";
+
+  // A studio already open in another tab keeps its own draft while we wait.
+  useEffect(() => {
+    if (pending || typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(storageKey);
+    tabs.current = channel;
+    channel.onmessage = ({ data }) => {
+      if (submitting.current || typeof data !== "string") return;
+      setOtherRequest(data);
+      setPhase("checking");
+    };
+    return () => {
+      channel.close();
+      tabs.current = null;
+    };
+  }, [storageKey, pending]);
 
   useEffect(() => {
     if (!checking) return;
@@ -72,8 +91,9 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
       // Ask the server for the current job without a browser marker.
     }
 
+    let id = otherRequest ?? request.current;
     async function poll() {
-      const job = await checkGeneration(request.current, viewerId).catch(() => null);
+      const job = await checkGeneration(id, viewerId).catch(() => null);
       if (stopped) return;
       if (!job || job.status === "unavailable") {
         if (++failures >= 3) setPhase("unavailable");
@@ -82,25 +102,34 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
       }
       failures = 0;
       if (job.status === "pending") {
-        request.current = job.id;
-        remember(storageKey, job.id);
+        id = job.id;
+        if (!otherRequest) {
+          request.current = job.id;
+          remember(storageKey, job.id);
+          setMode(job.kind);
+        }
         setPhase("waiting");
-        setMode(job.kind);
         timer = setTimeout(poll, 2000);
         return;
       }
 
-      if (job.status === "idle" && request.current) {
-        // A very fast reload can beat the initial database insert.
-        if (++misses < 3) {
-          timer = setTimeout(poll, 2000);
-          return;
-        }
+      // A reload or another tab's first check may precede admission.
+      if (job.status === "idle" && id && ++misses < 3) {
+        timer = setTimeout(poll, 2000);
+        return;
+      }
+      if (otherRequest) {
+        setOtherRequest(null);
+        setPhase("ready");
+        return;
+      }
+      if (job.status === "idle" && id) {
         setError("No active request found. Check History before generating again.");
       } else if (job.status === "saved") {
         setMode(job.kind);
         setDraft({ ...defaults, ...job.inputs });
         setResult(job.output);
+        notifySaved();
       } else if (job.status === "failed" || job.status === "expired") {
         setMode(job.kind);
         setError("Generation didn’t finish. No credits were spent. You can try again.");
@@ -116,15 +145,15 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [checking, storageKey, viewerId]);
+  }, [checking, storageKey, viewerId, otherRequest]);
 
   const lyrics = mode === "lyrics";
-  const title = draft.idea.trim();
+  const title = hasIdea(draft.idea) ? draft.idea.trim() : "";
   const enough = credits !== null && credits >= costs[mode];
   const canGenerate = !!title && enough && !pending;
   const writing = phase === "submitting" || phase === "waiting";
-  const restoring = phase === "waiting" && !title;
-  const buttonText = writing ? (lyrics ? "Writing lyrics…" : "Writing prompt…")
+  const restoring = phase === "waiting" && !title && !otherRequest;
+  const buttonText = otherRequest && checking ? "In progress…" : writing ? (lyrics ? "Writing lyrics…" : "Writing prompt…")
     : phase === "checking" ? "Checking status…"
     : phase === "unavailable" ? "Status unavailable"
     : result ? "Generate again"
@@ -156,6 +185,7 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
     const id = crypto.randomUUID();
     request.current = id;
     remember(storageKey, id);
+    tabs.current?.postMessage(id);
     const { genre, mood, language, instruments, vocals, tempo } = draft;
     const base = { idea: title, genre, mood };
     try {
@@ -167,7 +197,10 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
         return;
       }
       if ("error" in response) setError(response.error);
-      else setResult(response.output);
+      else {
+        setResult(response.output);
+        notifySaved();
+      }
       request.current = null;
       remember(storageKey, null);
       setPhase("ready");
@@ -236,9 +269,7 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
         <h1>Songwriting studio</h1>
         <div className="flex items-center gap-4">
           {latest[mode] && !result && (
-            <button type="button" className="inspire" disabled={pending} onClick={() => setResult(latest[mode])}>
-              {lyrics ? "Last lyrics" : "Last prompt"}
-            </button>
+            <LastResult mode={mode} output={latest[mode]} disabled={pending} />
           )}
           <button className="reset" type="button" disabled={pending} onClick={reset}>
             <RotateCcw size={16} aria-hidden /> Reset
@@ -256,7 +287,9 @@ export default function Studio({ credits, latest, viewerId }: StudioProps) {
           ) : (
             <>
               <LoaderCircle className="shrink-0 motion-safe:animate-spin" size={19} aria-hidden />
-              <span>{writing
+              <span>{otherRequest
+                ? "Another tab is generating. Your draft will stay here until it finishes."
+                : writing
                 ? `Writing your ${lyrics ? "lyrics" : "music prompt"}. Please wait. Your result will appear here automatically.`
                 : "Checking for a generation in progress…"}</span>
             </>

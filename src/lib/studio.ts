@@ -1,6 +1,11 @@
 export const costs = { lyrics: 5, prompt: 2 };
 export type Mode = keyof typeof costs;
 
+// Spaces and invisible formatting marks alone are an empty brief.
+export function hasIdea(idea: string) {
+  return !/[\0\p{Cs}]/u.test(idea) && /[^\s\p{Cf}\p{Cc}\p{M}]/u.test(idea);
+}
+
 export const genres = ["Pop", "Rap", "Rock", "R&B", "Indie", "Folk", "Electronic", "Jazz"];
 export const moods = ["Dreamy", "Happy", "Sad", "Romantic", "Energetic", "Calm"];
 export const languages = ["English", "Urdu", "Hindi", "Punjabi", "Spanish", "French", "Arabic"];

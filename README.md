@@ -2,6 +2,12 @@
 
 A songwriting studio built with Next.js, TypeScript, Supabase and Groq.
 
+## AI provider and free tier
+
+Both tools need text generation. Groq hosts `openai/gpt-oss-120b` on its free plan, so the reviewer can use the deployed app without downloading a model. It supports [strict structured outputs](https://console.groq.com/docs/structured-outputs). Versekit requests separate song sections or four parts of a music prompt, then checks that each part is usable before saving and charging credits.
+
+Use a **Free** organization and confirm the plan and model quotas in [Groq Console](https://console.groq.com/settings/limits). The [published free limits](https://console.groq.com/docs/rate-limits) for this model are 10 requests per minute, 100 per day, 8,000 tokens per minute and 200,000 per day. These are shared by the organization and can change. Other apps or a burst of long requests can exhaust a quota before Versekit reaches its own limits.
+
 ## Run locally
 
 Use Node.js 22 LTS and npm. Enable email and password signups under Supabase Authentication → Sign In / Providers. For immediate demo access, turn off Confirm Email. Anyone can then register with an unverified address. Data access uses the authenticated user ID.

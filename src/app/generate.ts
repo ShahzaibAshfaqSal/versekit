@@ -3,7 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { requestLyrics, requestPrompt, type LyricsInput, type PromptInput } from "@/lib/groq";
-import { costs, genres, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
+import { costs, genres, hasIdea, languages, moods, tempos, vocals, type Mode } from "@/lib/studio";
 import { getViewer } from "@/lib/supabase/server";
 
 type Result = { output: string } | { error: string } | { checkStatus: true };
@@ -34,8 +34,7 @@ export async function checkGeneration(requestId: string | null, viewerId: string
 type Draft = ({ kind: "lyrics" } & LyricsInput) | ({ kind: "prompt" } & PromptInput);
 
 function parseDraft(draft: Draft) {
-  if (typeof draft?.idea !== "string" || !draft.idea.trim() || draft.idea.length > 500 ||
-      draft.idea.includes("\0") || !genres.includes(draft.genre) || !moods.includes(draft.mood)) {
+  if (typeof draft?.idea !== "string" || draft.idea.length > 500 || !hasIdea(draft.idea) || !genres.includes(draft.genre) || !moods.includes(draft.mood)) {
     return null;
   }
   const base = { idea: draft.idea.trim(), genre: draft.genre, mood: draft.mood };
@@ -43,7 +42,7 @@ function parseDraft(draft: Draft) {
     return { kind: "lyrics", inputs: { ...base, language: draft.language } } as const;
   }
   if (draft.kind === "prompt" && typeof draft.instruments === "string" &&
-      draft.instruments.length <= 100 && !draft.instruments.includes("\0") &&
+      draft.instruments.length <= 100 && !/[\0\p{Cs}]/u.test(draft.instruments) &&
       vocals.includes(draft.vocals) && tempos.includes(draft.tempo)) {
     return {
       kind: "prompt",

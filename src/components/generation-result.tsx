@@ -2,9 +2,9 @@ import type { Mode } from "@/lib/studio";
 import { Check, Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-type Props = { mode: Mode; output: string; onClose?: () => void };
+type Props = { mode: Mode; output: string; onClose?: () => void; closeLabel?: string };
 
-export default function GenerationResult({ mode, output, onClose }: Props) {
+export default function GenerationResult({ mode, output, onClose, closeLabel = "Back to preview" }: Props) {
   const name = mode === "lyrics" ? "lyrics" : "prompt";
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   const inStudio = !!onClose;
@@ -34,7 +34,7 @@ export default function GenerationResult({ mode, output, onClose }: Props) {
           {copy === "copied" ? "Copied" : `Copy ${name}`}
         </button>
         {onClose && (
-          <button type="button" className="theme-toggle" onClick={onClose} aria-label="Back to preview">
+          <button type="button" className="theme-toggle" onClick={onClose} aria-label={closeLabel}>
             <X size={18} aria-hidden />
           </button>
         )}
@@ -53,5 +53,27 @@ export default function GenerationResult({ mode, output, onClose }: Props) {
         })}
       </div>
     </section>
+  );
+}
+
+export function LastResult({ mode, output, disabled }: { mode: Mode; output: string; disabled: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const label = mode === "lyrics" ? "Last lyrics" : "Last prompt";
+
+  return (
+    <>
+      <button type="button" className="inspire" disabled={disabled} onClick={() => {
+        setOpen(true);
+        dialog.current?.showModal();
+      }}>
+        {label}
+      </button>
+      <dialog ref={dialog} aria-label={label} className="saved-dialog" onClose={() => setOpen(false)}>
+        {open && (
+          <GenerationResult mode={mode} output={output} onClose={() => dialog.current?.close()} closeLabel="Close saved result" />
+        )}
+      </dialog>
+    </>
   );
 }
